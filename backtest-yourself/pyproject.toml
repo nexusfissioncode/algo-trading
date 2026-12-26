@@ -1,0 +1,9 @@
+[project]
+name = "backtest-it-yourself-01"
+version = "1.0.0"
+description = "A first backtest: a fund above its 200-day average, against just holding it."
+requires-python = ">=3.10"
+dependencies = ["certifi"]
+
+[tool.uv]
+package = false
