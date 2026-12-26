@@ -1,0 +1,26 @@
+# What this bot may do outside normal hours (9:30 am - 4:00 pm New York).
+# These are placeholders for a demonstration, not advice. Choose your own, on purpose.
+
+[hours]
+early = "on"     # 4:00 - 9:30 am     on or off
+late  = "on"     # 4:00 - 8:00 pm
+night = "on"     # 9:00 pm - 4:00 am  (turn it off to stay out of the night)
+
+[prices]
+max_spread   = 1.0    # percent: don't trade when the gap between buyer and seller is wider than this
+max_from_mid = 0.25   # percent: don't pay more than this past the middle of the spread
+
+[close]
+uses = "16:00"        # which close your rules mean: "16:00" (normal hours) or "20:00" (the end of the late session)
+
+[[jobs]]
+name = "morning brief"
+at   = "06:30"
+
+[[jobs]]
+name = "end-of-day journal"
+at   = "16:30"
+
+[overnight]
+default = "close"     # what an open position does at night: hold, protect or close
+# AAPL = "hold"

@@ -1,0 +1,18 @@
+[project]
+name = "overnight"
+version = "0.1.0"
+description = "Get a trading bot ready for 23-hour stock trading: name the session, price every order, decide the night on purpose."
+requires-python = ">=3.11"
+dependencies = [
+    "alpaca-py>=0.43",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+filterwarnings = ["ignore::DeprecationWarning:websockets.*"]

@@ -16,6 +16,7 @@ and every folder's own README lists the commands, in order.
 | [`wheel-bot/`](wheel-bot) | The wheel in plain Python: pick stocks from your own list or a screen of filters (market cap, RSI, your own), sell a cash-secured put on the best-paying one, and a covered call on shares you hold. No AI. |
 | [`iron-condor-bot/`](iron-condor-bot) | A same-day iron condor on SPY in plain Python: strikes from the straddle, all four legs in one order, and exits for the target, the stop, a touched strike and the closing time. Replays any past day. |
 | [`backtest/`](backtest) | Backtest a strategy's own code over every trading day since February 2024 on Alpaca's free data: no peeking, no day left out, a range of costs, a sweep of settings, walking forward, and one report with what it cannot test. |
+| [`overnight/`](overnight) | Get a trading bot ready for 23-hour stock trading: name the session it is in, refuse an unpriced order outside normal hours, measure a night's spreads against the morning, and ask the broker its night rules. |
 | [`backtest-yourself/`](backtest-yourself) | Backtest a simple rule yourself in plain Python: own SPY while it closes above its 200-day average, decide at the close, trade at the next open, and compare it with just holding over ten years of daily prices from Alpaca - with a report page you open in the browser. |
 
 ## Before you run anything
