@@ -1,6 +1,8 @@
 """A first backtest: own a fund while it closes above its 200-day average, else sit in cash.
 
     uv run backtest.py SPY                                  the whole test, as a table
+    uv run backtest.py SPY --trades                         every trade, and the numbers that read it
+    uv run backtest.py SPY --trades --target 0.2            the same rule, selling at +0.2%
     uv run backtest.py SPY --days 2026-12-01 2026-12-24     the replay, one row a day
     uv run backtest.py SPY --report                         the same, drawn: report.html
 
@@ -99,29 +101,48 @@ class Result:
         return [r[key] for r in self.rows]
 
 
-def replay(seen: list[dict], total: list[dict], days: int = 200, cash: float = 10_000.0) -> Result:
+def replay(seen: list[dict], total: list[dict], days: int = 200, cash: float = 10_000.0,
+           target: float | None = None) -> Result:
     """Walk the days in order. Each day only uses what was known by its close.
 
     The decision made at day i's close is traded at day i+1's open, so the position held from
-    day i's open to day i+1's open is the decision of day i-1."""
+    day i's open to day i+1's open is the decision of day i-1.
+
+    target: a profit target, as a fraction (0.002 = 0.2%). Once a trade's price touches it during
+    a day, the fund is sold at the target (or at the open, if the day opens above it), and the
+    rule waits for its next fresh buy: a close below the average first, then one above."""
     closes = [b["c"] for b in seen]
     avg = moving_average(closes, days)
     signal = [decide(c, a) for c, a in zip(closes, avg)]
     first = next(i for i, s in enumerate(signal) if s is not None) + 1   # the first day we can act
     res = Result(start=seen[first]["t"][:10], end=seen[-1]["t"][:10])
     rule_open = hold_open = cash
-    held = 0
+    held, entry, waiting = 0, 0.0, False
     for i in range(first, len(seen)):
         want = signal[i - 1]
+        if waiting and want == 0:
+            waiting = False                                            # the rule said cash: re-armed
+        if waiting:
+            want = 0
         if want != held:
-            res.trades.append({"date": seen[i]["t"][:10], "side": "buy" if want else "sell", "price": seen[i]["o"]})
-            held = want
+            res.trades.append({"date": seen[i]["t"][:10], "side": "buy" if want else "sell",
+                               "price": seen[i]["o"], "money": rule_open, "why": "rule"})
+            held, entry = want, seen[i]["o"]
         o, c = total[i]["o"], total[i]["c"]
         nxt = total[i + 1]["o"] if i + 1 < len(total) else c          # the last day ends at its close
-        rule_close = rule_open * (c / o if held else 1.0)
+        was_held = held
+        if held and target is not None and seen[i]["h"] >= entry * (1 + target):
+            price = max(seen[i]["o"], entry * (1 + target))
+            rule_open *= price / seen[i]["o"]                           # the same move in either price
+            res.trades.append({"date": seen[i]["t"][:10], "side": "sell", "price": price,
+                               "money": rule_open, "why": "target"})
+            held, waiting = 0, True
+            rule_close = rule_open
+        else:
+            rule_close = rule_open * (c / o if held else 1.0)
         hold_close = hold_open * (c / o)
         res.rows.append({"date": seen[i]["t"][:10], "close": closes[i], "average": avg[i], "signal": signal[i],
-                         "held": held, "rule": rule_close, "hold": hold_close})
+                         "held": was_held, "rule": rule_close, "hold": hold_close})
         rule_open *= (nxt / o) if held else 1.0
         hold_open *= nxt / o
     res.rows[-1]["rule"], res.rows[-1]["hold"] = rule_open, hold_open
@@ -222,20 +243,36 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--until", default=None, help="last day (default: today)")
     p.add_argument("--days", nargs=2, metavar=("FROM", "TO"), help="print the replay, one row a day")
     p.add_argument("--report", action="store_true", help="draw it: report.html")
+    p.add_argument("--trades", action="store_true", help="every trade, and the numbers that read the result")
+    p.add_argument("--target", type=float, default=None, metavar="PCT",
+                   help="sell as soon as a trade is up PCT percent (0.2 = 0.2%%), then wait for the next buy")
     a = p.parse_args(argv)
     import datetime as dt
     until = a.until or dt.date.today().isoformat()
     seen, total = load(a.symbol, a.since, until)
-    res = replay(seen, total, a.average)
+    target = a.target / 100 if a.target is not None else None
+    res = replay(seen, total, a.average, target=target)
     if a.days:
         print_days(res, a.days[0], a.days[1])
         return 0
     s = summary(res)
-    print_summary(a.symbol, a.average, seen, s)
+    label = "with a {:g}% target".format(a.target) if target is not None else "the rule"
+    if a.trades:
+        import stats
+        print("")
+        print("  {} daily bars from Alpaca, {} to {}".format(a.symbol, seen[0]["t"][:10], seen[-1]["t"][:10]))
+        print("  rule: own {} above its {}-day average{}".format(
+            a.symbol, a.average, ", sell at +{:g}%".format(a.target) if target is not None else ""))
+        stats.print_trades(stats.trades(res))
+        stats.print_stats(label, stats.stats(res))
+    else:
+        print_summary(a.symbol, a.average, seen, s)
     if a.report:
         import report
+        import stats
         out = HERE / "report.html"
-        out.write_text(report.html(a.symbol, a.average, res, s), encoding="utf-8")
+        plain = replay(seen, total, a.average) if target is not None else None
+        out.write_text(report.html(a.symbol, a.average, res, s, target=a.target, plain=plain), encoding="utf-8")
         print("  wrote report.html")
         print("")
     return 0

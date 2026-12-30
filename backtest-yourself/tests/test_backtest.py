@@ -42,7 +42,8 @@ class Replay(unittest.TestCase):
         closes = [10, 10, 10, 12, 12, 12]
         opens = [10, 10, 10, 11, 13, 12]
         r = B.replay(bars(closes, opens), bars(closes, opens), days=3)
-        self.assertEqual(r.trades[0], {"date": "2020-01-05", "side": "buy", "price": 13})
+        first = {k: r.trades[0][k] for k in ("date", "side", "price")}
+        self.assertEqual(first, {"date": "2020-01-05", "side": "buy", "price": 13})
         self.assertEqual([row["held"] for row in r.rows], [0, 1, 1])
 
     def test_holding_counts_every_day_and_cash_earns_nothing(self):

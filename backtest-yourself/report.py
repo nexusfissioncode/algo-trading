@@ -1,4 +1,8 @@
-"""report.html for backtest.py: the test drawn as three charts that share one time axis.
+"""report.html for backtest.py: reading the result, then the test drawn as three charts.
+
+  0. reading the result: the numbers that judge a backtest (win rate, average win and loss,
+     expectancy, worst drop, Sharpe with its error bar, time in the market) beside just holding,
+     and every trade as one bar - with a profit target, the same rule without it alongside
 
   1. the price you see, its moving average, and a band under it: lit while the rule owns the fund
   2. the money: the rule and just holding, from $10,000
@@ -30,6 +34,18 @@ h1 { font-size:22px; font-weight:600; margin:0 0 4px; }
 .zoom button { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px 12px; font: 13px ui-monospace, Menlo, monospace; cursor:pointer; }
 .zoom button:hover { border-color:var(--dim); }
 .zoom button.on { border-color:var(--rule); color:var(--rule); }
+#reading { display:flex; gap:16px; padding:4px 28px 16px; align-items:stretch; }
+#stats-table { background:var(--panel); border:1px solid var(--line); border-radius:8px; border-collapse:separate; border-spacing:0; font: 14px ui-monospace, "SF Mono", Menlo, monospace; min-width:560px; }
+#stats-table th, #stats-table td { padding:7px 14px; text-align:right; border-bottom:1px solid var(--line); }
+#stats-table th { color:var(--dim); font: 12px -apple-system, Inter, sans-serif; text-transform:uppercase; letter-spacing:.06em; }
+#stats-table td:first-child, #stats-table th:first-child { text-align:left; color:var(--ink); font-family:-apple-system, Inter, sans-serif; }
+#stats-table tr:last-child td { border-bottom:none; }
+#stats-table .c-target { color:var(--rule); } #stats-table .c-plain { color:var(--up); } #stats-table .c-hold { color:var(--hold); }
+#bars-box { flex:1; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; position:relative; }
+#bars-box .top { display:flex; justify-content:space-between; align-items:center; }
+.ttl2 { color:var(--dim); font: 12px -apple-system, Inter, sans-serif; text-transform:uppercase; letter-spacing:.06em; }
+.bar-up { fill:var(--up); } .bar-down { fill:var(--down); } .bar-zero { stroke:var(--dim); stroke-width:1; }
+#bar-tip { position:absolute; pointer-events:none; background:#0b0e12ee; border:1px solid var(--line); border-radius:6px; padding:8px 12px; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space:pre; display:none; }
 #charts { position:relative; margin:0 28px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
 svg { display:block; }
 .grid line { stroke:var(--line); stroke-width:1; }
@@ -52,11 +68,16 @@ svg { display:block; }
 <body>
 <header>
   <div><h1>__SYM__: own it while it closes above its __N__-day average</h1>
-  <div class="sub">decide at the close, trade at the next open &middot; __START__ to __END__ &middot; dividends in, no trading costs, cash earns nothing</div></div>
+  <div class="sub">decide at the close, trade at the next open &middot; __START__ to __END__ &middot; dividends in, no trading costs, cash earns nothing__TARGET__</div></div>
   <div class="zoom" id="zoom"></div>
 </header>
+<div id="reading">
+  __STATS__
+  <div id="bars-box"><div class="top"><span class="ttl2" id="bars-title">every trade, one bar: what it made</span><span class="zoom" id="bar-pick"></span></div>
+  <svg id="trade-bars" role="img" aria-label="every trade as a bar"></svg><div id="bar-tip"></div></div>
+</div>
 <div class="cards">
-  <div class="card" id="card-rule"><div class="k">the rule</div><div class="v rule">__RULE_END__</div><div class="s">__RULE_YEAR__ a year</div></div>
+  <div class="card" id="card-rule"><div class="k">__RULE_LABEL__</div><div class="v rule">__RULE_END__</div><div class="s">__RULE_YEAR__ a year</div></div>
   <div class="card" id="card-hold"><div class="k">just holding</div><div class="v hold">__HOLD_END__</div><div class="s">__HOLD_YEAR__ a year</div></div>
   <div class="card" id="card-drop"><div class="k">worst drop</div><div class="v"><span class="rule-c" style="color:var(--rule)">__RULE_DROP__</span> <span style="color:var(--dim);font-size:16px">vs</span> __HOLD_DROP__</div><div class="s">the rule vs holding</div></div>
   <div class="card" id="card-sells"><div class="k">sold</div><div class="v">__SELLS__ times</div><div class="s">bought back higher __HIGHER__</div></div>
@@ -132,6 +153,26 @@ for (const [name, a, b] of ZOOMS) { const btn = document.createElement('button')
   zoomBox.appendChild(btn); }
 zoomBox.children[0].classList.add('on');
 draw();
+const BW = Math.max(600, document.getElementById('bars-box').clientWidth - 28), BH = 300, bsvg = document.getElementById('trade-bars'), btip = document.getElementById('bar-tip');
+bsvg.setAttribute('viewBox', '0 0 ' + BW + ' ' + BH); bsvg.setAttribute('width', BW); bsvg.setAttribute('height', BH);
+const allRets = D.sets.flatMap(st => st.trades.map(t => t.ret)).concat([0]);
+const bTop = Math.max(...allRets), bBot = Math.min(...allRets), by = v => 12 + (bTop - v) / (bTop - bBot) * (BH - 34);
+function bars(k) {
+  const st = D.sets[k]; bsvg.innerHTML = ''; const n = st.trades.length, w = (BW - 50) / n;
+  for (let v = Math.ceil(bBot * 10) / 10; v <= bTop + 1e-9; v += 0.1) { el('line', { x1: 44, x2: BW, y1: by(v), y2: by(v), stroke: 'var(--line)' }, bsvg);
+    const t = el('text', { x: 38, y: by(v) + 4, 'text-anchor': 'end', fill: 'var(--dim)', style: 'font:11px ui-monospace,Menlo,monospace' }, bsvg); t.textContent = Math.round(v * 100) + '%'; }
+  st.trades.forEach((t, i) => { const y0 = by(0), y1 = by(t.ret), h = Math.max(1.5, Math.abs(y1 - y0));
+    const r = el('rect', { x: 48 + i * w + w * 0.12, y: Math.min(y0, y1), width: w * 0.76, height: h, class: t.ret > 0 ? 'bar-up' : 'bar-down', id: 'bar-' + (i + 1), 'data-trade': i + 1 }, bsvg);
+    r.addEventListener('mouseenter', () => { btip.textContent = 'trade ' + (i + 1) + '\nbought  ' + t.bought + '\nsold    ' + t.sold + '\nmade    ' + (t.ret >= 0 ? '+' : '') + (100 * t.ret).toFixed(1) + '%\nsold by ' + t.why;
+      btip.style.display = 'block'; const bx = 48 + i * w + 14; btip.style.left = (bx > BW * 0.6 ? bx - btip.offsetWidth - 10 : bx + 20) + 'px'; btip.style.top = '40px'; });
+    r.addEventListener('mouseleave', () => { btip.style.display = 'none'; }); });
+  el('line', { x1: 44, x2: BW, y1: by(0), y2: by(0), class: 'bar-zero' }, bsvg);
+  document.getElementById('bars-title').textContent = 'every trade, one bar: ' + st.label;
+}
+const pick = document.getElementById('bar-pick');
+D.sets.forEach((st, k) => { const b = document.createElement('button'); b.textContent = st.label; b.id = 'show-' + st.key;
+  b.onclick = () => { for (const c of pick.children) c.classList.toggle('on', c === b); bars(k); }; pick.appendChild(b); });
+pick.children[0].classList.add('on'); bars(0);
 </script></body></html>
 """
 
@@ -145,12 +186,41 @@ def drops(values: list[float]) -> list[float]:
     return out
 
 
-def html(symbol: str, days: int, res, s: dict) -> str:
+def stats_table(sets: list[tuple[str, str, dict]]) -> str:
+    """The numbers that read the result: one column per version, and just holding."""
+    import stats as S
+    hold = sets[0][2]
+    rows = [("row-trades", "trades", lambda x: str(x["trades"]), "1"),
+            ("row-winrate", "win rate", lambda x: "{:.1f}%".format(100 * x["win_rate"]), "-"),
+            ("row-avgwin", "average win", lambda x: S.pct(x["avg_win"]), "-"),
+            ("row-avgloss", "average loss", lambda x: S.pct(x["avg_loss"]), "-"),
+            ("row-expectancy", "expectancy, a trade", lambda x: S.pct(x["expectancy"]), "-"),
+            ("row-drop", "worst drop", lambda x: S.pct(x["drop"]), S.pct(hold["hold_drop"])),
+            ("row-sharpe", "Sharpe, +/- its error", lambda x: "{:.2f} &plusmn; {:.2f}".format(x["sharpe"], x["sharpe_err"]),
+             "{:.2f} &plusmn; {:.2f}".format(hold["hold_sharpe"], hold["hold_sharpe_err"])),
+            ("row-market", "in the market", lambda x: ("{:.1f}%" if x["in_market"] < 0.1 else "{:.0f}%").format(100 * x["in_market"]), "100%"),
+            ("row-end", "$10,000 became", lambda x: "${:,.0f}".format(x["end"]), "${:,.0f}".format(hold["hold_end"]))]
+    head = "<tr><th>reading the result</th>" + "".join('<th class="c-%s">%s</th>' % (k, lab) for k, lab, _ in sets) + '<th class="c-hold">just holding</th></tr>'
+    body = "".join('<tr id="%s"><td>%s</td>%s<td class="c-hold">%s</td></tr>' % (
+        rid, name, "".join('<td class="c-%s">%s</td>' % (k, f(x)) for k, _, x in sets), h) for rid, name, f, h in rows)
+    return '<table id="stats-table">' + head + body + "</table>"
+
+
+def html(symbol: str, days: int, res, s: dict, target: float | None = None, plain=None) -> str:
+    """The page. With a profit target, `plain` is the same rule without it, shown alongside."""
+    import stats as S
+    if target is not None:
+        sets = [("target", "with a {:g}% target".format(target), res)] + ([("plain", "the rule", plain)] if plain is not None else [])
+    else:
+        sets = [("plain", "the rule", res)]
+    sets_stats = [(k, lab, S.stats(r)) for k, lab, r in sets]
     rows = [{k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()} for r in res.rows]
     data = {"sym": symbol, "n": days, "rows": rows, "trades": res.trades,
             "index": {r["date"]: i for i, r in enumerate(res.rows)},
             "dd": {"rule": [round(v, 5) for v in drops([r["rule"] for r in res.rows])],
-                   "hold": [round(v, 5) for v in drops([r["hold"] for r in res.rows])]}}
+                   "hold": [round(v, 5) for v in drops([r["hold"] for r in res.rows])]},
+            "sets": [{"key": k, "label": lab, "trades": [{**t, "ret": round(t["ret"], 5)} for t in S.trades(r)]}
+                     for k, lab, r in sets]}
     money = lambda v: "${:,.0f}".format(v)
     pct = lambda v: "{:.1f}%".format(100 * v)
     fill = {"__SYM__": symbol, "__N__": str(days), "__START__": s["start"], "__END__": s["end"],
@@ -158,6 +228,9 @@ def html(symbol: str, days: int, res, s: dict) -> str:
             "__RULE_YEAR__": pct(s["rule_year"]), "__HOLD_YEAR__": pct(s["hold_year"]),
             "__RULE_DROP__": pct(s["rule_drop"]), "__HOLD_DROP__": pct(s["hold_drop"]),
             "__SELLS__": str(s["sells"]), "__HIGHER__": str(s["higher"]),
+            "__STATS__": stats_table(sets_stats),
+            "__RULE_LABEL__": sets[0][1],
+            "__TARGET__": " &middot; sells at +{:g}%, then waits for the next buy".format(target) if target is not None else "",
             "__DATA__": json.dumps(data, separators=(",", ":"))}
     out = PAGE
     for k, v in fill.items():
